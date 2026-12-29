@@ -2,6 +2,7 @@ package com.ssen.voca.auth;
 
 import com.ssen.voca.auth.dto.AccessTokenResponse;
 import com.ssen.voca.auth.dto.AdminLoginRequest;
+import com.ssen.voca.auth.dto.AdminSignupRequest;
 import com.ssen.voca.auth.dto.LoginRequest;
 import com.ssen.voca.auth.dto.RefreshRequest;
 import com.ssen.voca.auth.dto.SignupRequest;
@@ -111,13 +112,31 @@ public class AuthService {
 		return issueTokens(user);
 	}
 
+	/**
+	 * 선생님·조교가 이름·번호로 직접 가입한다. 학교 없이 교사(표시는 선생님)로 만들고 토큰은 주지 않는다.
+	 * 로그인은 관리자 로그인에서 공통 비밀번호까지 넣어야 하므로, 가입만으로는 아무 권한도 얻지 못한다.
+	 * 번호 탐색에 쓰일 수 있어 관리자 로그인과 같은 시도 제한을 성공 여부와 무관하게 1회 차감한다.
+	 */
+	@Transactional
+	public void adminSignup(AdminSignupRequest request, String clientIp) {
+		String nameKey = Names.key(request.name());
+		acquire(adminIpThrottleKey(nameKey, clientIp), ADMIN_THROTTLE_PREFIX + nameKey);
+		// 관리자 로그인은 이름·번호로만 찾으므로 학교와 상관없이 같은 이름·번호의 교사가 둘이면 안 된다.
+		// ponytail: 같은 이름·번호로 동시에 가입하면 중복이 생길 수 있는 경합은 학생 가입처럼 허용 — 필요하면 advisory lock.
+		if (findMatch(appUserRepository.findAllByNameKeyAndRole(nameKey, AppUser.TEACHER), request.phoneLast4()) != null) {
+			throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 가입된 관리자예요. 로그인해 주세요.");
+		}
+		appUserRepository.save(AppUser.teacher(
+				Names.display(request.name()), nameKey, passwordEncoder.encode(request.phoneLast4()), null, null));
+	}
+
 	/** 이름·번호(사람마다)와 관리자 공통 비밀번호가 모두 맞는 교사 계정에 토큰을 준다. 무엇이 틀렸는지는 드러내지 않는다. */
 	public TokenResponse adminLogin(AdminLoginRequest request, String clientIp) {
 		if (adminPasswordDigest == null) {
 			throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "관리자 로그인이 아직 설정되지 않았어요.");
 		}
 		String nameKey = Names.key(request.name());
-		String ipKey = ADMIN_IP_THROTTLE_PREFIX + nameKey.length() + ":" + nameKey + ":" + clientIp;
+		String ipKey = adminIpThrottleKey(nameKey, clientIp);
 		String accountKey = ADMIN_THROTTLE_PREFIX + nameKey;
 		acquire(ipKey, accountKey);
 		List<AppUser> candidates = appUserRepository.findAllByNameKeyAndRole(nameKey, AppUser.TEACHER).stream()
@@ -134,6 +153,10 @@ public class AuthService {
 		attemptLimiter.release(ipKey);
 		attemptLimiter.release(accountKey);
 		return issueTokens(user);
+	}
+
+	private static String adminIpThrottleKey(String nameKey, String clientIp) {
+		return ADMIN_IP_THROTTLE_PREFIX + nameKey.length() + ":" + nameKey + ":" + clientIp;
 	}
 
 	public AccessTokenResponse refresh(RefreshRequest request) {

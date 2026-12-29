@@ -18,6 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
  * 서버 설정({@code app.teacher.accounts})의 교사 계정을 시작할 때 DB에 맞춘다. 설정이 기준이라 번호를 바꾸면 해시가 바뀐다.
  * 설정에서 뺀 교사는 지우지 않고 비활성으로 표시해 로그인·갱신·이미 받은 토큰을 막고, 다시 넣으면 활성으로 되돌린다.
  * 설정이 비어 있으면 환경 변수를 실수로 비운 경우일 수 있어 아무도 비활성화하지 않는다.
+ * 관리자 가입(학교 없음)으로 만든 교사는 설정 밖의 계정이라 끄지 않는다.
  */
 @Component
 public class TeacherAccountSeeder implements ApplicationRunner {
@@ -100,9 +101,11 @@ public class TeacherAccountSeeder implements ApplicationRunner {
 		}
 		int disabled = 0;
 		for (AppUser teacher : appUserRepository.findAllByRole(AppUser.TEACHER)) {
+			// 관리자 가입으로 만든 계정(학교·이메일이 모두 없음)은 설정이 관리하지 않으므로 건드리지 않는다.
+			boolean signedUp = teacher.getSchoolKey() == null && teacher.getEmail() == null;
 			boolean listed = teacher.getSchoolKey() != null
 					&& configured.contains(identity(teacher.getSchoolKey(), teacher.getNameKey()));
-			if (!listed && !teacher.isDisabled()) {
+			if (!signedUp && !listed && !teacher.isDisabled()) {
 				teacher.disable();
 				disabled++;
 			}

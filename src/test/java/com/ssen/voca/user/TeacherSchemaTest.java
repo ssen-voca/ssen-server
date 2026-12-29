@@ -32,11 +32,13 @@ class TeacherSchemaTest {
 		assertThat(saved.getClassroomId()).isNull();
 	}
 
+	// 관리자 가입(#55)으로 만든 교사는 학교·이메일 없이 이름·번호로만 식별한다.
 	@Test
-	void teacherRowWithoutEmailAndSchoolViolatesCheckConstraint() {
-		assertThatThrownBy(() -> jdbcTemplate.update(
-				"INSERT INTO app_user (name, name_key, secret_hash, role) VALUES ('교사', '교사', 'h', 'TEACHER')"))
-				.isInstanceOf(DataIntegrityViolationException.class);
+	void teacherRowWithoutEmailAndSchoolIsAllowedForSignedUpAdmins() {
+		AppUser saved = appUserRepository.saveAndFlush(AppUser.teacher("가입교사", "가입교사", "h", null, null));
+
+		assertThat(saved.getSchoolKey()).isNull();
+		assertThat(saved.getEmail()).isNull();
 	}
 
 	@Test
