@@ -216,11 +216,12 @@ class WordbookHardeningTest {
 		long classroomId = classroom(teacher);
 		String student = studentToken();
 		db.update("UPDATE app_user SET classroom_id = ? WHERE id = ?", classroomId, userId(student));
-		String body = words(wordWith("\"number\":3,\"partsOfSpeech\":[\"동사\",\"명사\"],", ",\"exampleForm\":\"studied\""));
+		String body = words(wordWith("\"day\":\"Day 2\",\"number\":3,\"partsOfSpeech\":[\"동사\",\"명사\"],", ",\"exampleForm\":\"studied\""));
 		mvc.perform(post("/api/teacher/classrooms/" + classroomId + "/words").header(HttpHeaders.AUTHORIZATION, "Bearer " + teacher)
 				.contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isCreated());
 		JsonNode stored = catalog(student).get(0);
 		assertThat(stored.get("number").asInt()).isEqualTo(3);
+		assertThat(stored.get("day").asText()).isEqualTo("Day 2");
 		assertThat(stored.get("partsOfSpeech").get(1).asText()).isEqualTo("명사");
 		assertThat(stored.get("details").get("exampleForm").asText()).isEqualTo("studied");
 	}
@@ -239,6 +240,9 @@ class WordbookHardeningTest {
 		long classroomId = classroom(teacher);
 		String path = "/api/teacher/classrooms/" + classroomId + "/words";
 		String[][] bad = {
+                {"\"day\":2,", "", "Day는 100자 이내의 문자열이어야 해요."},
+                {"\"day\":null,", "", "Day는 100자 이내의 문자열이어야 해요."},
+                {"\"day\":\"" + "a".repeat(101) + "\",", "", "Day는 100자 이내의 문자열이어야 해요."},
 				{"\"number\":\"3\",", "", "번호를 확인해 주세요."},
 				{"\"number\":-1,", "", "번호를 확인해 주세요."},
 				{"\"number\":1.5,", "", "번호를 확인해 주세요."},

@@ -122,4 +122,31 @@ class TeacherWorkspaceControllerTest {
         mvc.perform(get(ROOT).with(user("" + t).roles("TEACHER"))).andExpect(status().isUnauthorized());
     }
 
+
+    @Test void daySurvivesWorkspaceEditsAndIsReturnedToStudents() throws Exception {
+        long t = teacher(), c = classroom(t), student = student(c);
+        var w = (com.fasterxml.jackson.databind.node.ObjectNode) word("draft-day", "study");
+        w.put("day", "Day 2").put("number", 58);
+        JsonNode base = body(save(t, c, array(), array(w)).andExpect(status().isOk()));
+        assertEquals("Day 2", base.get(0).path("day").asText());
+        var changed = base.deepCopy();
+        ((com.fasterxml.jackson.databind.node.ObjectNode) changed.get(0)).put("day", "Day 3");
+        JsonNode updated = body(save(t, c, base, changed).andExpect(status().isOk()));
+        assertEquals(base.get(0).path("id"), updated.get(0).path("id"));
+        mvc.perform(get("/api/me/words").with(user("" + student).roles("STUDENT")))
+            .andExpect(status().isOk()).andExpect(jsonPath("$[0].day").value("Day 3"))
+            .andExpect(jsonPath("$[0].number").value(58));
+        ((com.fasterxml.jackson.databind.node.ObjectNode) changed.get(0)).remove("day");
+        save(t, c, updated, changed).andExpect(status().isOk()).andExpect(jsonPath("$[0].day").doesNotExist());
+    }
+    @Test void malformedDayCannotOverwriteWorkspace() throws Exception {
+        long t = teacher(), c = classroom(t);
+        for (JsonNode bad : List.of(json.readTree("2"), json.readTree("null"), json.valueToTree("a".repeat(101)))) {
+            var w = (com.fasterxml.jackson.databind.node.ObjectNode) word("draft-day", "study");
+            w.set("day", bad);
+            save(t, c, array(), array(w)).andExpect(status().isBadRequest());
+        }
+        mvc.perform(get(ROOT + "/{id}/words", c).with(user("" + t).roles("TEACHER")))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
+    }
 }

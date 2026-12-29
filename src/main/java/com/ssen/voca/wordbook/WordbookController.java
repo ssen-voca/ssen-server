@@ -58,6 +58,8 @@ public class WordbookController {
  // 교사 엑셀에서 오는 선택 값: 번호(0 이상 정수), 뜻별 품사(뜻과 같은 길이, 각 30자 이하), 예문에서 쓰인 형태(100자 이하). 없으면 건너뛴다.
  private static boolean absent(JsonNode n) { return n.isMissingNode() || n.isNull(); }
  private void validateExcelFields(JsonNode w) {
+        if (w.has("day") && (!w.path("day").isTextual() || w.path("day").asText().length() > 100))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Day는 100자 이내의 문자열이어야 해요.");
   JsonNode number=w.path("number");
   if(!absent(number) && !(number.isInt() && number.asInt()>=0)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"번호를 확인해 주세요.");
   JsonNode parts=w.path("partsOfSpeech");

@@ -129,6 +129,8 @@ public class TeacherWorkspaceController {
         }
         for (JsonNode m : w.path("meanings")) if (!m.isTextual() || m.asText().isBlank()) invalid("뜻을 채워 주세요.");
         for (JsonNode s : w.path("synonyms")) if (!s.isTextual()) invalid("동의어를 확인해 주세요.");
+        if (w.has("day") && (!w.path("day").isTextual() || w.path("day").asText().length() > 100))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Day는 100자 이내의 문자열이어야 해요.");
         if (w.has("number") && !w.path("number").isIntegralNumber()) invalid("번호는 정수여야 해요.");
         if (w.has("partsOfSpeech")) {
             if (!w.path("partsOfSpeech").isArray() || w.path("partsOfSpeech").size() != w.path("meanings").size()) invalid("품사 줄 수를 맞춰 주세요.");
